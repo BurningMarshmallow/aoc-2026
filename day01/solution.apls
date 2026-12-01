@@ -1,0 +1,9 @@
+#!/usr/bin/env dyalogscript
+
+input ← ⊃⎕NGET '../inputs/day01/day01.txt' 1
+nums ← ⍎¨input
+
+counts ← {≢⍵}⌸ nums
+values ← {⍺}⌸ nums
+⎕ ← ×/ 3 ↑ values[⍒counts]
+⎕ ← ×/ 3 ↑ ⌽ values[⍒counts]
