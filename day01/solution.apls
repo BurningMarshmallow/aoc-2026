@@ -1,9 +1,9 @@
 #!/usr/bin/env dyalogscript
 
 input ← ⊃⎕NGET '../inputs/day01/day01.txt' 1
-nums ← ⍎¨input
+nums ← ⍎¨input ⍝ map(int)
 
-counts ← {≢⍵}⌸ nums
-values ← {⍺}⌸ nums
-⎕ ← ×/ 3 ↑ values[⍒counts]
-⎕ ← ×/ 3 ↑ values[⍋counts]
+counts ← {≢⍵}⌸ nums ⍝ array of length of occurences == counts
+values ← {⍺}⌸ nums ⍝ unique occurences
+⎕ ← ×/ 3 ↑ values[⍒counts] ⍝ multiplication of 3 most common elements
+⎕ ← ×/ 3 ↑ values[⍋counts] ⍝ multiplication of 3 least common elements
