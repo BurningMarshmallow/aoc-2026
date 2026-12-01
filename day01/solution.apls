@@ -6,4 +6,4 @@ nums ← ⍎¨input
 counts ← {≢⍵}⌸ nums
 values ← {⍺}⌸ nums
 ⎕ ← ×/ 3 ↑ values[⍒counts]
-⎕ ← ×/ 3 ↑ ⌽ values[⍒counts]
+⎕ ← ×/ 3 ↑ values[⍋counts]
