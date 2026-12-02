@@ -19,7 +19,7 @@ class Reader:
         return self.f.read().splitlines()
 
     def read_str(self) -> str:
-        return self.f.read()
+        return self.f.read().strip()
 
     def read_grid_str(self) -> tuple[list[list[str]], int, int]:
         lines = self.read_lines()

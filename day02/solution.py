@@ -1,24 +1,28 @@
-from aoc import *
+from aoc import Reader
 
-def worst_case(ch):
-    return "rvbgyo".index(ch)
+COLOR_ORDER = "roygbv"
+WORST_CASE_ORDER = "rvbgyo"
+
+def worst_case_position(color):
+    return WORST_CASE_ORDER.index(color)
 
 def solve(reader: Reader):
-    inp = reader.read_str()
-    simulate(inp)
-    inp = sorted(inp, key=worst_case)
-    simulate(inp)
+    program = reader.read_str().strip()
+    print(simulate(program))
+
+    worst_case_program = sorted(program, key=worst_case_position)
+    print(simulate(worst_case_program))
 
 def simulate(program):
-    pattern = "roygbv"
-    dist = 0
-    curr = 0
-    for color in program:
-        i = pattern.index(color)
-        if i <= curr:
-            dist += (6 - curr) + i
-        else:
-            dist += i - curr
-        curr = i
+    distance = 0
+    current_position = 0
 
-    print(dist)
+    for color in program:
+        next_position = COLOR_ORDER.index(color)
+        if next_position <= current_position:
+            distance += len(COLOR_ORDER) - current_position + next_position
+        else:
+            distance += next_position - current_position
+        current_position = next_position
+
+    return distance
