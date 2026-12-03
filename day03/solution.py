@@ -1,54 +1,42 @@
-from aoc import *
-from helpers import *
-from vec import *
-from math import *
-
+from aoc import Reader
+from vec import V
 
 def solve(reader: Reader):
-    grid, n, m = reader.read_grid_str()
-    num_of_squares(grid, n, m, False)
-    num_of_squares(grid, n, m, True)
+    grid, rows, columns = reader.read_grid_str()
+    print(count_squares(grid, rows, columns, allow_tilted=False))
+    print(count_squares(grid, rows, columns, allow_tilted=True))
 
-
-def num_of_squares(grid, n, m, is_part_two):
+def count_squares(grid, rows, columns, allow_tilted):
     squares = set()
-    for i in range(n):
-        for j in range(m):
-            if not is_tree(grid, V(i, j)):
+    for row in range(rows):
+        for column in range(columns):
+            side_start = V(row, column)
+            if not is_tree(grid, side_start):
                 continue
-            for k in range(0, i + 1):
-                if not is_part_two and k != i:
+            for end_row in range(row + 1):
+                if not allow_tilted and end_row != row:
                     continue
-                for l in range(j, m):
-                    if k == i and l == j:
+                for end_column in range(column, columns):
+                    if end_row == row and end_column == column:
                         continue
-                    diff = [k - i, l - j]
-                    if is_tree(grid, V(k, l)):
-                        opposite = V(k + diff[1], l - diff[0])
-                        mirrored = V(i + diff[1], j - diff[0])
-                        if not inside_grid(grid, mirrored):
-                            continue
-                        if not inside_grid(grid, opposite):
-                            continue
+                    side_end = V(end_row, end_column)
+                    if not is_tree(grid, side_end):
+                        continue
+                    row_offset = end_row - row
+                    column_offset = end_column - column
+                    rotated_offset = V(column_offset, -row_offset)
+                    other_start = side_start + rotated_offset
+                    other_end = side_end + rotated_offset
+                    if not inside_grid(grid, other_start) or not inside_grid(grid, other_end):
+                        continue
+                    if is_tree(grid, other_start) and is_tree(grid, other_end):
+                        vertices = (side_start, side_end, other_start, other_end)
+                        squares.add(tuple(sorted(vertices)))
 
-                        if is_tree(grid, mirrored) and is_tree(grid, opposite):
-                            vs = [
-                                V(i, j),
-                                V(k, l),
-                                mirrored,
-                                opposite,
-                            ]
-                            vs.sort()
-                            vs = tuple(vs)
-                            if vs in squares:
-                                continue
-                            squares.add(vs)
+    return len(squares)
 
-    print(len(squares))
+def inside_grid(grid, position):
+    return 0 <= position.x < len(grid) and 0 <= position.y < len(grid[0])
 
-
-def inside_grid(grid, v):
-    return 0 <= v.x < len(grid) and 0 <= v.y < len(grid[0])
-
-def is_tree(grid, v):
-    return grid[v.x][v.y] == "#"
+def is_tree(grid, position):
+    return grid[position.x][position.y] == "#"
