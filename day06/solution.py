@@ -1,100 +1,96 @@
-from aoc import Reader
-from vec import V
 from collections import defaultdict, deque
-from math import sqrt
+from math import isqrt
 
 
-def solve(reader: Reader):
-    lines = reader.read_lines()
-    adj = defaultdict(list)
-    for line in lines:
-        v, neighbors_str = line.split('-')
-        for neighbor in neighbors_str.split(','):
-            adj[int(v)].append(int(neighbor))
-            adj[int(neighbor)].append(int(v))
-    
-    # 41x41 on real input
-    n = len(adj)
-
-    b = get_furthest_node(adj, 1)
-    c = get_furthest_node(adj, b)
-    
-    paths = bfs_with_path(adj, b, c)
-    radius = len(paths[c]) // 2
-    # Part 1
-    for i in range(1, n + 1):
-        paths = bfs_with_path(adj, i)
-        dists = paths_to_dists(paths)
-        if max(dists.values()) == radius:
-            print(i)
-            break
-
-    if n <= 9:
-        return
-
-    paths = bfs_with_path(adj, b, c, lambda x: len(adj[x]) != 4)
-    n1, n2 = adj[c]
-    x_path = paths[n1] + [c]
-    y_path = paths[n2] + [c]
-    
-    bottom = x_path[:radius + 1]
-    right = x_path[radius:]
-    left = y_path[:radius + 1]
-    top = y_path[radius:]
-    
-    lights = [V(47, 30), V(29, 59), V(56, 35)]
-    lights_x = [v.x for v in lights]
-    lights_y = [v.y for v in lights]
-    xs = []
-    ys = []
-    for v in [1, 2, 3]:
-        paths = bfs_with_path(adj, v)
-        xs += [min([len(paths[u]) - 1 for u in bottom])]
-        ys += [min([len(paths[u]) - 1 for u in left])]
-    
-    diffs_x = get_sorted_diffs(lights_x)
-    diffs_y = get_sorted_diffs(lights_y)
-    new_diffs_x = get_sorted_diffs(xs)
-    new_diffs_y = get_sorted_diffs(ys)
-#    print(diffs_x, diffs_y, new_diffs_x, new_diffs_y)
-    
-    paths = bfs_with_path(adj, 2026)
-    x = min([len(paths[u]) - 1 for u in bottom])
-    y = min([len(paths[u]) - 1 for u in left])
-    # Single crutchy check for orientation
-    if diffs_x == new_diffs_y and diffs_y == new_diffs_x[::-1]:
-        size_len = int(sqrt(n))
-        shift = V((size_len + 1 - y) - ys[0], xs[0] - x)
-        new_v = lights[0] + shift
-        print(new_v)
+KNOWN_POSITIONS = {1: (47, 30), 2: (29, 59), 3: (56, 35)}
 
 
-def get_sorted_diffs(coords):
-    sorted_coords = sorted(coords)
-    return [sorted_coords[1] - sorted_coords[0], sorted_coords[2] - sorted_coords[1]]
+def read_graph(reader):
+    graph = defaultdict(set)
+    for line in reader.read_lines():
+        node, neighbors = line.split('-')
+        node = int(node)
+        for neighbor in neighbors.split(','):
+            neighbor = int(neighbor)
+            graph[node].add(neighbor)
+            graph[neighbor].add(node)
+    return graph
 
-def get_furthest_node(adj, v):
-    paths = bfs_with_path(adj, v)
-    dists = paths_to_dists(paths)
-    return max(dists, key=dists.get)
-    
-def paths_to_dists(paths):
-    return {u: len(paths[u]) - 1 for u in paths}
 
-def bfs_with_path(graph, start, end=None, good=None):
-    paths = defaultdict(list)
-    paths[start] = [start]
-    visited = {start}
-    queue = deque([start])
+def distances(graph, starts):
+    result = {node: 0 for node in starts}
+    queue = deque(result)
     while queue:
         node = queue.popleft()
         for neighbor in graph[node]:
-            if neighbor not in visited:
-                if good and not good(neighbor):
-                    continue
-                paths[neighbor] = paths[node] + [neighbor]
-                if end and neighbor == end:
-                    return paths
-                visited.add(neighbor)
+            if neighbor not in result:
+                result[neighbor] = result[node] + 1
                 queue.append(neighbor)
-    return paths
+    return result
+
+
+def grid_corners(graph):
+    side = isqrt(len(graph))
+    corners = [node for node in graph if len(graph[node]) == 2]
+    corner = corners[0]
+    from_corner = distances(graph, [corner])
+    adjacent_corner = next(node for node in corners if from_corner.get(node) == side - 1)
+    return side, corner, adjacent_corner, from_corner
+
+
+def center_node(graph, side, from_corner):
+    # Distances from opposite corners identify a diagonal through the center.
+    opposite = max(from_corner, key=from_corner.get)
+    from_opposite = distances(graph, [opposite])
+    candidates = [node for node in graph if from_corner[node] == side - 1
+                  and from_opposite[node] == side - 1]
+    # The two distances identify a diagonal, so use a third corner as well.
+    other = next(node for node in graph if len(graph[node]) == 2
+                 and from_corner[node] == side - 1)
+    from_other = distances(graph, [other])
+    return next(node for node in candidates if from_other[node] == side - 1)
+
+
+def edge_coordinates(graph, side, corner, adjacent_corner, from_corner, nodes):
+    """Get requested coordinates from distances to two adjacent edges."""
+    from_adjacent = distances(graph, [adjacent_corner])
+    edge_x = [node for node in graph if from_corner[node] + from_adjacent[node] == side - 1]
+    other_corner = next(node for node in graph if len(graph[node]) == 2
+                        and from_corner[node] == side - 1 and node != adjacent_corner)
+    from_other = distances(graph, [other_corner])
+    edge_y = [node for node in graph if from_corner[node] + from_other[node] == side - 1]
+    distance_to_x = distances(graph, edge_x)
+    distance_to_y = distances(graph, edge_y)
+    return {node: (distance_to_y[node], distance_to_x[node]) for node in nodes}
+
+
+def orientations(point):
+    x, y = point
+    return ((x, y), (x, -y), (-x, y), (-x, -y),
+            (y, x), (y, -x), (-y, x), (-y, -x))
+
+def prepare(reader):
+    graph = read_graph(reader)
+    side, corner, adjacent, from_corner = grid_corners(graph)
+    print(center_node(graph, side, from_corner))
+    return graph, side, corner, adjacent, from_corner
+
+
+def solve(reader):
+    target = 2026
+    graph, side, corner, adjacent, from_corner = prepare(reader)
+    # The example has no light 2026; its expected answer covers part 1 only.
+    if target not in graph:
+        return
+    known = KNOWN_POSITIONS
+    coords = edge_coordinates(graph, side, corner, adjacent, from_corner, [*known, target])
+    reference = next(iter(known))
+    answers = set()
+    for orientation in range(8):
+        rotated = {node: orientations(point)[orientation] for node, point in coords.items()}
+        dx = known[reference][0] - rotated[reference][0]
+        dy = known[reference][1] - rotated[reference][1]
+        if all((rotated[node][0] + dx, rotated[node][1] + dy) == position
+               for node, position in known.items()):
+            x, y = rotated[target]
+            print((x + dx, y + dy))
