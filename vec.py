@@ -19,6 +19,9 @@ class V:
     def __mul__(self, other: int) -> "V":
         return V(self.x * other, self.y * other)
 
+    def __truediv__(self, other: int) -> "V":
+        return V(int(self.x / other), int(self.y / other))
+
     def __neg__(self) -> "V":
         return V(-self.x, -self.y)
 
