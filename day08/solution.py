@@ -6,33 +6,25 @@ def sum_of(n):
     return n * (n + 1) // 2
 
 def num_of_steps(seed, start):
-    if start <= len(seed):
+    remaining = start - len(seed)
+    if remaining <= 0:
         return 0
 
-    steps = 0
-    while True:
-        steps += 1
-        if len(seed) + sum_of(steps) >= start:
-            return steps
+    low, high = 1, remaining
+    while low < high:
+        mid = (low + high) // 2
+        if sum_of(mid) >= remaining:
+            high = mid
+        else:
+            low = mid + 1
+    return low
 
 def locate_origin(seed, i):
-    if i <= len(seed):
-        return seed[i - 1]
-    
-    steps = num_of_steps(seed, i)
-    offset = fix_index(seed, i)
-
-    return locate_origin(seed, steps + offset)
-
-def fix_index(seed, i):
-    if i <= len(seed):
-        return i
-    
-    steps = num_of_steps(seed, i)
-    start = len(seed) + sum_of(steps - 1) + 1
-    end = start + steps - 1
-
-    return end - (i - start) - start
+    while i > len(seed):
+        steps = num_of_steps(seed, i)
+        end = len(seed) + sum_of(steps)
+        i = steps + end - i
+    return seed[i - 1]
 
 
 def solve(reader: Reader):
