@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Icy Expanse — Broadcast Lab</title>
+<style>
+:root { color-scheme: dark; font: 15px/1.5 system-ui, sans-serif; background: #0b1421; color: #e3edf7; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 28px; }
+main { max-width: 1500px; margin: auto; }
+h1 { font-size: 1.8rem; margin: 0; letter-spacing: -.03em; }
+p { color: #a6b8ca; margin: 8px 0; }
+.panel { background: #111f30; border: 1px solid #273a4e; border-radius: 12px; padding: 18px; margin-top: 16px; }
+.controls, .stats, .header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.header { justify-content: space-between; }
+button, select, textarea, input { font: inherit; }
+button, select, .file { border: 1px solid #40556c; border-radius: 7px; background: #20344a; color: #ecf5ff; padding: 8px 12px; cursor: pointer; }
+button:hover, .file:hover { background: #2b4863; }
+button:disabled { opacity: .45; cursor: default; }
+.file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+textarea { width: 100%; min-height: 90px; resize: vertical; background: #0a1623; color: #e3edf7; border: 1px solid #40556c; border-radius: 7px; padding: 10px; font-family: monospace; }
+details { margin-top: 12px; }
+summary { cursor: pointer; color: #a6b8ca; }
+.stat { background: #172b3f; border-radius: 8px; padding: 8px 13px; }
+.stat strong { display: block; font-size: 1.15rem; color: white; }
+.stat span { color: #a6b8ca; font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; }
+.light { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #8a9aab; margin-right: 6px; }
+.light.on { background: #5bf3a3; box-shadow: 0 0 12px #5bf3a3; }
+.board-wrap { overflow: auto; max-height: 70vh; margin-top: 16px; border: 1px solid #34495e; border-radius: 8px; }
+.board { display: grid; width: max-content; gap: 1px; background: #182a3b; padding: 4px; }
+.cell { width: 25px; height: 25px; border: 0; border-radius: 3px; padding: 0; background: #34506a; color: #edfaff; display: grid; place-items: center; font-size: 16px; line-height: 1; }
+.cell.wall { background: #111c2a; cursor: default; }
+.cell.path:hover, .cell.shelter:hover { background: #587b97; }
+.cell.shelter { background: #35645f; color: #b8ffe1; }
+.cell.robot { background: #346a9b; color: white; font-weight: bold; }
+.cell.robot.shelter { background: #257c57; }
+.legend { display: flex; gap: 18px; flex-wrap: wrap; color: #a6b8ca; margin-top: 10px; }
+.error { color: #ffb7a9; min-height: 1.5em; }
+.sequence { font-family: ui-monospace, monospace; overflow-wrap: anywhere; color: #b9d8f0; }
+@media (max-width: 600px) { body { padding: 14px; } .cell { width: 22px; height: 22px; } }
+</style>
+</head>
+<body><main>
+<div class="header"><div><h1>Icy Expanse <span style="color:#80c7ed">/ Broadcast Lab</span></h1><p>Click a tile to send its robot there. Every step is broadcast to the whole region.</p></div></div>
+<section class="panel">
+  <div class="controls"><label class="file">Load input file<input id="file" type="file" accept=".txt,text/plain"></label><span>or paste regions below</span></div>
+  <details open><summary>Paste puzzle input</summary><textarea id="input" spellcheck="false" placeholder="Paste one or more regions separated by blank lines"></textarea><div class="controls"><button id="load">Load regions</button></div></details>
+  <div id="error" class="error" role="status"></div>
+</section>
+<section class="panel" id="lab" hidden>
+  <div class="controls"><label for="region">Region</label><select id="region"></select><button id="reset">Reset region</button><button id="reset-all">Reset all</button></div>
+  <div class="stats" style="margin-top:16px">
+    <div class="stat"><span>Status</span><strong><i id="light" class="light"></i><span id="status">In progress</span></strong></div>
+    <div class="stat"><span>Instructions · region</span><strong id="count">0</strong></div>
+    <div class="stat"><span>Instructions · total</span><strong id="total">0</strong></div>
+    <div class="stat"><span>Score · product</span><strong id="product">0</strong></div>
+    <div class="stat" title="Sum of each robot's shortest remaining path to its shelter, ignoring broadcast constraints"><span>Steps to shelters · individual</span><strong id="remaining">0</strong></div>
+  </div>
+  <div class="board-wrap"><div id="board" class="board" aria-label="Region grid"></div></div>
+  <div class="legend"><span>● Robot</span><span>⌂ Shelter</span><span>Arrow keys broadcast single instructions</span></div>
+  <p>Broadcast sequence: <span id="sequence" class="sequence">—</span></p>
+  <div class="panel">
+    <strong>Sequence replay</strong>
+    <p>Load a sequence of U, D, L and R instructions to start replay from this region’s initial state.</p>
+    <div class="controls">
+      <input id="replay-input" type="text" placeholder="e.g. RRRRDLLLLDDDDRRUURRDD" aria-label="Replay sequence" style="flex: 1; min-width: 220px; background: #0a1623; color: #e3edf7; border: 1px solid #40556c; border-radius: 7px; padding: 8px">
+      <button id="replay-load">Load sequence</button>
+      <button id="replay-step">Step</button>
+      <button id="replay-play">Play</button>
+      <label for="replay-speed">Speed</label>
+      <select id="replay-speed"><option value="1000">1 step/s</option><option value="500" selected>2 steps/s</option><option value="200">5 steps/s</option><option value="100">10 steps/s</option><option value="50">20 steps/s</option></select>
+      <span id="replay-progress">No sequence loaded</span>
+    </div>
+  </div>
+</section>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const directions = { U: [-1, 0], D: [1, 0], L: [0, -1], R: [0, 1] };
+let regions = [];
+let selected = 0;
+let replayTimer = null;
+const key = (r, c) => `${r},${c}`;
+
+function parseInput(text) {
+  const blocks = text.trim().split(/\r?\n\s*\r?\n/).filter(Boolean);
+  if (!text.trim()) throw Error('Paste or load at least one region.');
+  return blocks.map((block, index) => {
+    const grid = block.split(/\r?\n/).map(row => [...row]);
+    if (!grid[0].length || grid.some(row => row.length !== grid[0].length || row.some(cell => !'.#@S'.includes(cell)))) {
+      throw Error(`Region ${index + 1} must be rectangular and contain only ., #, @ and S.`);
+    }
+    const starts = [];
+    grid.forEach((row, r) => row.forEach((cell, c) => { if (cell === '@') { starts.push([r, c]); grid[r][c] = '.'; } }));
+    if (!starts.length) throw Error(`Region ${index + 1} has no robots.`);
+    // Label connected areas once, so a click chooses the robot in that area.
+    const components = new Map(); let component = 0;
+    grid.forEach((row, r) => row.forEach((cell, c) => {
+      if (cell === '#' || components.has(key(r, c))) return;
+      const queue = [[r, c]]; components.set(key(r, c), component);
+      for (let i = 0; i < queue.length; i++) {
+        const [x, y] = queue[i];
+        for (const [dr, dc] of Object.values(directions)) {
+          const nr = x + dr, nc = y + dc, k = key(nr, nc);
+          if (grid[nr]?.[nc] && grid[nr][nc] !== '#' && !components.has(k)) { components.set(k, component); queue.push([nr, nc]); }
+        }
+      }
+      component++;
+    }));
+    const robotComponents = starts.map(([r, c]) => components.get(key(r, c)));
+    if (new Set(robotComponents).size !== starts.length) throw Error(`Region ${index + 1} has multiple robots in one connected area; this viewer expects one per area.`);
+    return { grid, starts, robots: starts.map(p => [...p]), components, robotComponents, sequence: '', replay: '', replayIndex: 0 };
+  });
+}
+function pauseReplay() { if (replayTimer !== null) { clearTimeout(replayTimer); replayTimer = null; } }
+function reset(region) { pauseReplay(); region.robots = region.starts.map(p => [...p]); region.sequence = ''; region.replay = ''; region.replayIndex = 0; }
+function cancelReplay(region) { pauseReplay(); region.replay = ''; region.replayIndex = 0; }
+function load(text) {
+  try {
+    const parsed = parseInput(text); pauseReplay(); regions = parsed; selected = 0; $('replay-input').value = '';
+    $('region').replaceChildren(...regions.map((_, i) => { const option = document.createElement('option'); option.value = i; option.textContent = `Region ${i + 1}`; return option; }));
+    $('lab').hidden = false; $('error').textContent = ''; render();
+  } catch (error) { $('error').textContent = error.message; }
+}
+function broadcast(region, direction) {
+  const [dr, dc] = directions[direction];
+  region.robots = region.robots.map(([r, c]) => {
+    const nr = r + dr, nc = c + dc;
+    return region.grid[nr]?.[nc] && region.grid[nr][nc] !== '#' ? [nr, nc] : [r, c];
+  });
+  region.sequence += direction;
+}
+function route(region, start, target) {
+  const queue = [start], previous = new Map([[key(...start), null]]);
+  for (let i = 0; i < queue.length; i++) {
+    const [r, c] = queue[i];
+    if (r === target[0] && c === target[1]) {
+      const path = []; let k = key(r, c);
+      while (previous.get(k)) { const [prev, direction] = previous.get(k); path.push(direction); k = prev; }
+      return path.reverse();
+    }
+    for (const [direction, [dr, dc]] of Object.entries(directions)) {
+      const nr = r + dr, nc = c + dc, k = key(nr, nc);
+      if (region.grid[nr]?.[nc] && region.grid[nr][nc] !== '#' && !previous.has(k)) {
+        previous.set(k, [key(r, c), direction]); queue.push([nr, nc]);
+      }
+    }
+  }
+  return null;
+}
+function remainingSteps(region) {
+  let total = 0;
+  for (let i = 0; i < region.robots.length; i++) {
+    let shelter = null;
+    region.grid.forEach((row, r) => row.forEach((cell, c) => {
+      if (cell === 'S' && region.components.get(key(r, c)) === region.robotComponents[i]) shelter = [r, c];
+    }));
+    if (!shelter) return null;
+    const path = route(region, region.robots[i], shelter);
+    if (path === null) return null;
+    total += path.length;
+  }
+  return total;
+}
+function clickCell(r, c) {
+  const region = regions[selected];
+  if (region.grid[r][c] === '#') return;
+  const component = region.components.get(key(r, c));
+  const index = region.robotComponents.indexOf(component);
+  if (index < 0) { $('error').textContent = 'There is no robot in this connected area.'; return; }
+  const path = route(region, region.robots[index], [r, c]);
+  if (path === null) { $('error').textContent = 'That tile is unreachable.'; return; }
+  $('error').textContent = '';
+  if (path.length) cancelReplay(region);
+  for (const direction of path) broadcast(region, direction);
+  render();
+}
+function replayStep() {
+  const region = regions[selected];
+  if (region.replayIndex >= region.replay.length) return;
+  broadcast(region, region.replay[region.replayIndex++]);
+}
+function replayTick() {
+  replayTimer = null;
+  replayStep();
+  if (regions[selected].replayIndex < regions[selected].replay.length) {
+    replayTimer = setTimeout(replayTick, Number($('replay-speed').value));
+  }
+  render();
+}
+function render() {
+  const region = regions[selected], board = $('board');
+  const occupied = new Set(region.robots.map(p => key(...p)));
+  board.style.gridTemplateColumns = `repeat(${region.grid[0].length}, 25px)`;
+  if (window.matchMedia('(max-width: 600px)').matches) board.style.gridTemplateColumns = `repeat(${region.grid[0].length}, 22px)`;
+  board.replaceChildren();
+  region.grid.forEach((row, r) => row.forEach((cell, c) => {
+    const tile = document.createElement('button'); const robot = occupied.has(key(r, c));
+    tile.type = 'button'; tile.className = `cell ${cell === '#' ? 'wall' : cell === 'S' ? 'shelter' : 'path'}${robot ? ' robot' : ''}`;
+    tile.textContent = robot ? '●' : cell === 'S' ? '⌂' : '';
+    tile.setAttribute('aria-label', `Row ${r + 1}, column ${c + 1}: ${robot ? 'robot' : cell === '#' ? 'crystal' : cell === 'S' ? 'shelter' : 'path'}${robot && cell === 'S' ? ' in shelter' : ''}`);
+    if (cell !== '#') tile.addEventListener('click', () => clickCell(r, c)); else tile.tabIndex = -1;
+    board.append(tile);
+  }));
+  const safe = region.robots.every(([r, c]) => region.grid[r][c] === 'S');
+  $('light').classList.toggle('on', safe); $('status').textContent = safe ? 'All sheltered' : 'In progress';
+  $('count').textContent = region.sequence.length;
+  $('total').textContent = regions.reduce((sum, item) => sum + item.sequence.length, 0);
+  $('product').textContent = regions.reduce((product, item) => product * BigInt(item.sequence.length), 1n).toString();
+  const remaining = remainingSteps(region);
+  $('remaining').textContent = remaining === null ? 'Unreachable' : remaining;
+  $('sequence').textContent = region.sequence || '—';
+  const replayRemaining = region.replayIndex < region.replay.length;
+  $('replay-progress').textContent = region.replay ? `${region.replayIndex} / ${region.replay.length} steps` : 'No sequence loaded';
+  $('replay-step').disabled = !replayRemaining || replayTimer !== null;
+  $('replay-play').disabled = !replayRemaining && replayTimer === null;
+  $('replay-play').textContent = replayTimer !== null ? 'Pause' : 'Play';
+}
+$('load').addEventListener('click', () => load($('input').value));
+$('file').addEventListener('change', async event => { const file = event.target.files[0]; if (file) { try { const text = await file.text(); $('input').value = text; load(text); } catch { $('error').textContent = 'Could not read the selected file.'; } } });
+$('region').addEventListener('change', event => { pauseReplay(); selected = Number(event.target.value); $('replay-input').value = regions[selected].replay; $('error').textContent = ''; render(); });
+$('reset').addEventListener('click', () => { reset(regions[selected]); $('replay-input').value = ''; $('error').textContent = ''; render(); });
+$('reset-all').addEventListener('click', () => { regions.forEach(reset); $('replay-input').value = ''; $('error').textContent = ''; render(); });
+$('replay-load').addEventListener('click', () => {
+  const sequence = $('replay-input').value.replace(/\s+/g, '').toUpperCase();
+  if (!sequence || /[^UDLR]/.test(sequence)) { $('error').textContent = 'Enter a sequence containing only U, D, L and R.'; return; }
+  const region = regions[selected]; reset(region); region.replay = sequence; $('replay-input').value = sequence;
+  $('error').textContent = ''; render();
+});
+$('replay-step').addEventListener('click', () => { replayStep(); render(); });
+$('replay-play').addEventListener('click', () => {
+  if (replayTimer !== null) { pauseReplay(); render(); }
+  else if (regions[selected].replayIndex < regions[selected].replay.length) replayTick();
+});
+window.addEventListener('keydown', event => {
+  if (!regions.length || /^(TEXTAREA|INPUT|SELECT)$/.test(document.activeElement.tagName)) return;
+  const direction = { ArrowUp: 'U', ArrowDown: 'D', ArrowLeft: 'L', ArrowRight: 'R' }[event.key];
+  if (direction) { event.preventDefault(); cancelReplay(regions[selected]); broadcast(regions[selected], direction); render(); }
+});
+</script></body></html>
